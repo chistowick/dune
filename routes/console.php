@@ -1,8 +1,12 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+declare(strict_types=1);
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+use App\Enums\OrderStatus;
+use App\Models\Order;
+use Illuminate\Support\Facades\Schedule;
+
+Schedule::call(function (): void {
+    Order::factory()->withStatus(OrderStatus::New)->create();
+})->everyMinute()
+    ->description('Экспериментальный продюсер заказов для тестирования очередей');
