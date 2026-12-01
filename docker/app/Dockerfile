@@ -15,7 +15,8 @@ RUN apt-get update && apt-get install -y \
     git \
     libpq-dev \
     postgresql-client \
-    libicu-dev
+    libicu-dev \
+    supervisor
 
 # - libzip-dev: Библиотека для работы с ZIP-архивами (требуется для расширения zip)
 # - zip: Утилита для работы с ZIP-архивами
@@ -25,6 +26,7 @@ RUN apt-get update && apt-get install -y \
 # - libpq-dev: Библиотеки и заголовочные файлы для PostgreSQL (требуется для pdo_pgsql)
 # - postgresql-client: Клиентские утилиты для PostgreSQL (для отладки и администрирования)
 # - libicu-dev: Библиотека для интернационализации и Unicode (требуется для intl)
+# - supervisor: Монитор процессов (schedule, queues и т.д.)
 
 # расширения PHP
 RUN docker-php-ext-install \
@@ -59,4 +61,4 @@ ARG PHP_FPM_PORT
 ARG NODE_PORT
 EXPOSE ${PHP_FPM_PORT} ${NODE_PORT}
 
-CMD ["php-fpm"]
+CMD ["/usr/bin/supervisord", "--nodaemon"]

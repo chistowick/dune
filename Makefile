@@ -34,4 +34,4 @@ dc_purge:
 #####
 
 app_bash:
-	docker compose -f ./docker/compose.yaml exec app bash
+	docker compose -f ./docker/compose.yaml exec -u www-data app bash
