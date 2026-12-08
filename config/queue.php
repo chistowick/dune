@@ -44,21 +44,6 @@ return [
             'after_commit' => false,
         ],
 
-        'rabbitmq' => [
-            'driver' => 'rabbitmq',
-            'queue' => env('RABBITMQ_DEFAULT_QUEUE', 'default'),
-            'hosts' => [
-                [
-                    'host' => env('RABBITMQ_HOST'),
-                    'port' => env('RABBITMQ_AMQP_PORT'),
-                    'user' => env('RABBITMQ_USER'),
-                    'password' => env('RABBITMQ_PASSWORD'),
-                    'vhost' => env('RABBITMQ_VHOST', '/'),
-                ],
-            ],
-            'after_commit' => true,
-        ],
-
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => env('BEANSTALKD_QUEUE_HOST', 'localhost'),

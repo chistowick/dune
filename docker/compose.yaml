@@ -22,7 +22,8 @@ services:
             - NPM_CONFIG_CACHE=/tmp/.npm-cache
             - COMPOSER_CACHE_DIR=/tmp/.composer-cache
         depends_on:
-            - rabbitmq
+            rabbitmq:
+                condition: service_healthy
 
     nginx:
         image: nginx:stable-alpine
@@ -61,6 +62,12 @@ services:
             - ${RABBITMQ_WEB_UI_PORT}:15672
         volumes:
           - dune_rabbitmq_data:/var/lib/rabbitmq/
+        healthcheck:
+            test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+            start_period: 10s
 
 volumes:
     dune_postgres_data:
