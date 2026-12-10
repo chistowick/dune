@@ -1,5 +1,8 @@
 <?php
 
+use App\Enums\RabbitMQExchange;
+use PhpAmqpLib\Exchange\AMQPExchangeType;
+
 return [
     'connection' => [
         'host' => env('RABBITMQ_HOST'),
@@ -9,7 +12,11 @@ return [
         'vhost' => env('RABBITMQ_VHOST', '/'),
     ],
     'exchanges' => [
-        'orders' => 'orders.topic',
+        RabbitMQExchange::Orders->value => [
+            'type' => AMQPExchangeType::TOPIC,
+            'durable' => true,
+            'auto_delete' => false,
+        ],
     ],
     'queues' => [],
 ];

@@ -34,13 +34,15 @@ RUN docker-php-ext-install \
     intl \
     pdo \
     pdo_pgsql \
-    sockets
+    sockets \
+    pcntl
 
 # - zip: Расширение для работы с ZIP-архивами
 # - intl: Расширение для интернационализации (форматирование дат, чисел, текста)
 # - pdo: Расширение PDO (PHP Data Objects) для работы с базами данных
 # - pdo_pgsql: Драйвер PDO для PostgreSQL
 # - sockets: Расширение для работы с RabbitMQ
+# - pcntl: Поддержка управления процессами в PHP
 
 # установка Composer
 RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer \
