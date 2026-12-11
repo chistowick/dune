@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Services\RabbitMQTopology;
 use Illuminate\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Support\ServiceProvider;
@@ -30,6 +31,18 @@ class AppServiceProvider extends ServiceProvider
                     user: $connectionConfig['user'],
                     password: $connectionConfig['password'],
                     vhost: $connectionConfig['vhost'],
+                );
+            }
+        );
+
+        $this->app->bind(
+            RabbitMQTopology::class,
+            function (Application $app): RabbitMQTopology {
+                /** @var Repository $config */
+                $config = $app->make(Repository::class);
+
+                return new RabbitMQTopology(
+                    config: $config->get('rabbitmq', []),
                 );
             }
         );

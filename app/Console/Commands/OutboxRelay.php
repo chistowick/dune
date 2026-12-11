@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Enums\RabbitMQExchange;
 use App\Models\OutboxMessage;
+use App\Services\RabbitMQTopology;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -24,16 +25,15 @@ class OutboxRelay extends Command
     private const BATCH_SIZE = 100;
     private const MEMORY_LIMIT_BYTES = 64 * 1024 * 1024;
 
-    public function handle(AbstractConnection $connection): int
-    {
+    public function handle(
+        AbstractConnection $connection,
+        RabbitMQTopology $rabbitMQTopology,
+    ): int {
         // настраиваем безопасное прерывание из CLI и supervisor (требуется pcntl-расширение)
         $shouldRun = true;
         $this->trap([SIGTERM, SIGINT], function () use (&$shouldRun): void {
             $shouldRun = false;
         });
-
-        $declaredExchanges = [];
-        $allExchConf = config('rabbitmq.exchanges', []);
 
         try {
             $ch = $connection->channel();
@@ -46,7 +46,7 @@ class OutboxRelay extends Command
 
             while ($shouldRun) {
                 $processedItemsCount = DB::transaction(
-                    function () use ($ch, &$declaredExchanges, $allExchConf): int {
+                    function () use ($ch, $rabbitMQTopology): int {
                         $messages = OutboxMessage::query()
                             ->orderBy('id')
                             ->limit(self::BATCH_SIZE)
@@ -60,30 +60,14 @@ class OutboxRelay extends Command
                         foreach ($messages as $message) {
                             /** @var OutboxMessage $message */
 
-                            $exchName = $message->exchange;
-                            if (! isset($declaredExchanges[$exchName])) {
-                                if (empty(RabbitMQExchange::tryFrom($exchName))) {
-                                    throw new RuntimeException(
-                                        "Неизвестное имя обменника [{$exchName}]"
-                                    );
-                                }
-
-                                $exchConf = $allExchConf[$exchName] ?? null;
-                                if (empty($exchConf) || (! isset($exchConf['type'], $exchConf['durable'], $exchConf['auto_delete']))) {
-                                    throw new RuntimeException(
-                                        "Не установлена конфигурация обменника [{$exchName}]"
-                                    );
-                                }
-
-                                $ch->exchange_declare(
-                                    exchange: $exchName,
-                                    type: $exchConf['type'],
-                                    durable: $exchConf['durable'],
-                                    auto_delete: $exchConf['auto_delete'],
+                            $exchange = RabbitMQExchange::tryFrom($message->exchange);
+                            if (empty($exchange)) {
+                                throw new RuntimeException(
+                                    "Неизвестное имя обменника [{$message->exchange}]"
                                 );
-
-                                $declaredExchanges[$exchName] = true;
                             }
+
+                            $rabbitMQTopology->declareExchange($ch, $exchange);
 
                             $ch->batch_basic_publish(
                                 message: new AMQPMessage(
