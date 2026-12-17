@@ -1,6 +1,8 @@
 <?php
 
+use App\Enums\OrderStatus;
 use App\Enums\RabbitMQExchange;
+use App\Enums\RabbitMQQueue;
 use PhpAmqpLib\Exchange\AMQPExchangeType;
 
 return [
@@ -18,5 +20,46 @@ return [
             'auto_delete' => false,
         ],
     ],
-    'queues' => [],
+    'queues' => [
+        RabbitMQQueue::Warehouse->value => [
+            'durable' => true,
+            'auto_delete' => false,
+            'bindings' => [
+                [
+                    'exchange' => RabbitMQExchange::Orders->value,
+                    'routing_keys' => [
+                        'order.' . OrderStatus::Paid->value,
+                        'order.' . OrderStatus::Cancelled->value,
+                    ],
+                ]
+            ],
+        ],
+        RabbitMQQueue::Notifications->value => [
+            'durable' => true,
+            'auto_delete' => false,
+            'bindings' => [
+                [
+                    'exchange' => RabbitMQExchange::Orders->value,
+                    'routing_keys' => [
+                        'order.' . OrderStatus::Paid->value,
+                        'order.' . OrderStatus::Processing->value,
+                        'order.' . OrderStatus::Shipped->value,
+                        'order.' . OrderStatus::Cancelled->value,
+                    ],
+                ]
+            ],
+        ],
+        RabbitMQQueue::Analytics->value => [
+            'durable' => true,
+            'auto_delete' => false,
+            'bindings' => [
+                [
+                    'exchange' => RabbitMQExchange::Orders->value,
+                    'routing_keys' => [
+                        'order.*',
+                    ],
+                ]
+            ],
+        ],
+    ],
 ];
