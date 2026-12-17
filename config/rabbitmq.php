@@ -31,7 +31,7 @@ return [
                         'order.' . OrderStatus::Paid->value,
                         'order.' . OrderStatus::Cancelled->value,
                     ],
-                ]
+                ],
             ],
         ],
         RabbitMQQueue::Notifications->value => [
@@ -46,7 +46,7 @@ return [
                         'order.' . OrderStatus::Shipped->value,
                         'order.' . OrderStatus::Cancelled->value,
                     ],
-                ]
+                ],
             ],
         ],
         RabbitMQQueue::Analytics->value => [
@@ -58,7 +58,7 @@ return [
                     'routing_keys' => [
                         'order.*',
                     ],
-                ]
+                ],
             ],
         ],
     ],

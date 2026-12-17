@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Services;
 
 use App\Enums\RabbitMQExchange;
+use App\Enums\RabbitMQQueue;
 use App\Services\RabbitMQTopology;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Exchange\AMQPExchangeType;
@@ -26,7 +27,8 @@ final class RabbitMQTopologyTest extends TestCase
                     'durable' => true,
                     'auto_delete' => false,
                 ],
-            ]
+            ],
+            'queues' => [],
         ];
 
         return new RabbitMQTopology(array_merge($defaultConfig, $config));
@@ -143,6 +145,228 @@ final class RabbitMQTopologyTest extends TestCase
             ],
             'whole exchange missed' => [
                 [],
+            ],
+        ];
+    }
+
+    public function test_queue_setup_success(): void
+    {
+        [$e, $eDurable, $eAutoDelete, $eType] = [RabbitMQExchange::Orders, true, false, AMQPExchangeType::DIRECT];
+        [$q, $qDurable, $qAutoDelete] = [RabbitMQQueue::Warehouse, false, true];
+        [$key_1, $key_2] = ['test_key_1', 'test_key_2'];
+
+        $topology = $this->createTopologyService(
+            config: [
+                'exchanges' => [
+                    $e->value => [
+                        'type' => $eType,
+                        'durable' => $eDurable,
+                        'auto_delete' => $eAutoDelete,
+                    ],
+                ],
+                'queues' => [
+                    $q->value => [
+                        'durable' => $qDurable,
+                        'auto_delete' => $qAutoDelete,
+                        'bindings' => [
+                            [
+                                'exchange' => $e->value,
+                                'routing_keys' => [$key_1, $key_2],
+                            ],
+                        ],
+                    ],
+                ]
+            ]
+        );
+        $mockChannel = $this->createMockChannel();
+
+        $mockChannel->expects($this->once())
+            ->method('queue_declare')
+            ->with(
+                queue: $q->value,
+                durable: $this->identicalTo($qDurable),
+                auto_delete: $this->identicalTo($qAutoDelete),
+            );
+
+        $mockChannel->expects($this->once())
+            ->method('exchange_declare')
+            ->with(
+                exchange: $e->value,
+                type: $eType,
+                durable: $this->identicalTo($eDurable),
+                auto_delete: $this->identicalTo($eAutoDelete),
+            );
+
+        $queueBindParams = [];
+        $mockChannel->expects($this->exactly(2))
+            ->method('queue_bind')
+            ->willReturnCallback(
+                function (string $queue, string $exchange, string $routing_key) use (&$queueBindParams): void {
+                    $queueBindParams[] = [$queue, $exchange, $routing_key];
+                }
+            );
+
+        $topology->setupQueue($mockChannel, $q);
+
+        $this->assertSame(
+            expected: [[$q->value, $e->value, $key_1], [$q->value, $e->value, $key_2]],
+            actual: $queueBindParams,
+            message: "Метод 'queue_bind' вызывался некорректно или с неправильными данными"
+        );
+    }
+
+    public function test_queue_setup_without_bindings_success(): void
+    {
+        [$q, $qDurable, $qAutoDelete] = [RabbitMQQueue::Warehouse, false, true];
+
+        $topology = $this->createTopologyService(
+            config: [
+                'queues' => [
+                    $q->value => [
+                        'durable' => $qDurable,
+                        'auto_delete' => $qAutoDelete,
+                        'bindings' => [],
+                    ],
+                ]
+            ]
+        );
+        $mockChannel = $this->createMockChannel();
+
+        $mockChannel->expects($this->once())
+            ->method('queue_declare')
+            ->with(
+                queue: $q->value,
+                durable: $this->identicalTo($qDurable),
+                auto_delete: $this->identicalTo($qAutoDelete),
+            );
+
+        $mockChannel->expects($this->never())
+            ->method('exchange_declare');
+
+        $mockChannel->expects($this->never())
+            ->method('queue_bind');
+
+        $topology->setupQueue($mockChannel, $q);
+    }
+
+    #[DataProvider('invalidQueueConfigProvider')]
+    public function test_queue_setup_error_with_invalid_queue_config(
+        RabbitMQQueue $q,
+        array $qConfig,
+        string $expectedErrorMessage,
+    ): void {
+        $topology = $this->createTopologyService(
+            config: [
+                'queues' => $qConfig,
+            ]
+        );
+        $mockChannel = $this->createMockChannel();
+
+        // ничего и никогда, потому что валидация происходит до любых манипуляций
+        $mockChannel->expects($this->never())
+            ->method($this->anything());
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage($expectedErrorMessage);
+
+        $topology->setupQueue($mockChannel, $q);
+    }
+
+    public static function invalidQueueConfigProvider(): iterable
+    {
+        return [
+            'auto_delete missed' => [
+                RabbitMQQueue::Warehouse,
+                [
+                    RabbitMQQueue::Warehouse->value => [
+                        'durable' => true,
+                        'bindings' => [],
+                    ],
+                ],
+                'Не установлена конфигурация очереди [' . RabbitMQQueue::Warehouse->value . ']',
+            ],
+            'durable missed' => [
+                RabbitMQQueue::Analytics,
+                [
+                    RabbitMQQueue::Analytics->value => [
+                        'auto_delete' => false,
+                        'bindings' => [],
+                    ],
+                ],
+                'Не установлена конфигурация очереди [' . RabbitMQQueue::Analytics->value . ']',
+            ],
+            'binding missed' => [
+                RabbitMQQueue::Notifications,
+                [
+                    RabbitMQQueue::Notifications->value => [
+                        'durable' => true,
+                        'auto_delete' => false,
+                    ],
+                ],
+                'Не установлена конфигурация очереди [' . RabbitMQQueue::Notifications->value . ']',
+            ],
+            'binding isset but is not array' => [
+                RabbitMQQueue::Warehouse,
+                [
+                    RabbitMQQueue::Warehouse->value => [
+                        'durable' => true,
+                        'auto_delete' => false,
+                        'bindings' => '',
+                    ],
+                ],
+                'Привязки очереди [' . RabbitMQQueue::Warehouse->value . '] в конфигурации должны быть массивом',
+            ],
+            'undefined exchange' => [
+                RabbitMQQueue::Warehouse,
+                [
+                    RabbitMQQueue::Warehouse->value => [
+                        'durable' => true,
+                        'auto_delete' => false,
+                        'bindings' => [
+                            [
+                                'exchange' => 'not_existed_exchange',
+                                'routing_keys' => [
+                                    'order.*'
+                                ],
+                            ]
+                        ],
+                    ],
+                ],
+                'Неизвестное имя обменника [not_existed_exchange] для очереди [' . RabbitMQQueue::Warehouse->value . ']',
+            ],
+            'empty exchange' => [
+                RabbitMQQueue::Notifications,
+                [
+                    RabbitMQQueue::Notifications->value => [
+                        'durable' => true,
+                        'auto_delete' => false,
+                        'bindings' => [
+                            [
+                                'exchange' => '',
+                                'routing_keys' => [
+                                    'order.*'
+                                ],
+                            ]
+                        ],
+                    ],
+                ],
+                'Привязки очереди [' . RabbitMQQueue::Notifications->value . '] в конфигурации должны иметь непустые значения',
+            ],
+            'empty routing_keys' => [
+                RabbitMQQueue::Notifications,
+                [
+                    RabbitMQQueue::Notifications->value => [
+                        'durable' => true,
+                        'auto_delete' => false,
+                        'bindings' => [
+                            [
+                                'exchange' => RabbitMQExchange::Orders->value,
+                                'routing_keys' => [],
+                            ]
+                        ],
+                    ],
+                ],
+                'Привязки очереди [' . RabbitMQQueue::Notifications->value . '] в конфигурации должны иметь непустые значения',
             ],
         ];
     }
