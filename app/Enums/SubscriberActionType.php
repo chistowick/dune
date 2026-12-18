@@ -18,4 +18,6 @@ enum SubscriberActionType: string
 
     // Действия обработчика очереди аналитики (Analytics)
     case RecordOrderMetric = 'record_order_metric';
+
+    case UndefinedAction = 'undefined_action';
 }
